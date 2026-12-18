@@ -1,0 +1,121 @@
+# ShipBrief — Codegeist 2026 entry (Apps for Software Teams + Best Agents / Rovo bonus track)
+#
+# Hand-authored Forge manifest. `app.id` below is the real ARI, created
+# 2026-11-21 via `forge create` (see BUILD-STATUS.md, deploy session notes).
+#
+# Schema checked 2026-11-21 against:
+#   - https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-agent/
+#   - https://developer.atlassian.com/platform/forge/manifest-reference/modules/rovo-action/
+#   - https://developer.atlassian.com/platform/forge/build-a-hello-world-rovo-agent/
+modules:
+  rovo:agent:
+    - key: shipbrief-agent
+      name: ShipBrief
+      description: >
+        Release-readiness agent for software teams. Ask whether a Jira version
+        is safe to ship and get one brief from live Jira issues and Confluence
+        decision pages, with a verdict computed in code, not guessed.
+      prompt: resource:shipbrief-prompt;agent-prompt.md
+      conversationStarters:
+        - Is version 2.4 of project ATLAS safe to ship?
+        - What is blocking the next release of project ATLAS?
+        - Which issues in version 2.4 of project ATLAS have gone stale?
+      actions:
+        - build-release-brief
+        - get-release-issues
+        - search-decision-pages
+  action:
+    - key: build-release-brief
+      name: Build a release brief
+      function: fn-build-release-brief
+      actionVerb: GET
+      description: >
+        Builds the ship-readiness brief for one Jira fix version: status,
+        open blockers with owners, stale and unassigned issues, Confluence
+        decision pages, and a computed verdict.
+      inputs:
+        projectKey:
+          title: Jira project key
+          type: string
+          required: true
+          description: The Jira project key, for example ATLAS.
+        versionName:
+          title: Version name
+          type: string
+          required: true
+          description: The exact Jira fix version name, for example 2.4 or 2.4.0.
+        decisionQuery:
+          title: Decision page search query
+          type: string
+          required: false
+          description: >
+            Optional search terms for Confluence decision pages. Defaults to
+            the version name plus "release decision".
+    - key: get-release-issues
+      name: Get release issues
+      function: fn-get-release-issues
+      actionVerb: GET
+      description: >
+        Fetches every Jira issue in one fix version and classifies them: open
+        blockers (with owners), stale issues (no update in 7+ days), and
+        unassigned open issues, plus completion progress. Use for questions
+        about what is in a version or what is blocking it.
+      inputs:
+        projectKey:
+          title: Jira project key
+          type: string
+          required: true
+          description: The Jira project key, for example ATLAS.
+        versionName:
+          title: Version name
+          type: string
+          required: true
+          description: The exact Jira fix version name, for example 2.4 or 2.4.0.
+    - key: search-decision-pages
+      name: Search decision pages
+      function: fn-search-decisions
+      actionVerb: GET
+      description: >
+        Searches Confluence pages for release decisions, go/no-go notes,
+        rollout plans, and risk acceptances matching the given terms. Use
+        to find what was decided about a release, or the decision record
+        for a version.
+      inputs:
+        query:
+          title: Search query
+          type: string
+          required: true
+          description: >
+            Search terms, for example "2.4 release decision" or
+            "payments rollout go no-go".
+  function:
+    - key: fn-build-release-brief
+      handler: index.buildReleaseBrief
+    - key: fn-get-release-issues
+      handler: index.getReleaseIssues
+    - key: fn-search-decisions
+      handler: index.searchDecisionPages
+resources:
+  - key: shipbrief-prompt
+    path: prompts
+permissions:
+  scopes:
+    # Jira: JQL search + version/issue reads for the brief (read-only).
+    - read:jira-work
+    # Confluence: CQL search + result summaries for decision pages (read-only).
+    - search:confluence
+    - read:confluence-content.summary
+    # Bitbucket scopes (read:pullrequest:bitbucket, read:repository:bitbucket)
+    # are WORKSPACE scopes and Forge forbids mixing them with the site scopes
+    # above (forge lint: "Workspace scopes can not be used with site scopes").
+    # They are therefore NOT declared: the PR section of the brief runs through
+    # the graceful-degradation path (explicit note in the brief) everywhere,
+    # and the Jira + Confluence brief stands as the product.
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  # App identity created 2026-11-21 via `forge create` (blank template,
+  # Developer Space "ShipBrief"); only the ARI was taken from that scaffold.
+  id: ari:cloud:ecosystem::app/65154aa7-68e1-410a-9a32-5c69944558f6
